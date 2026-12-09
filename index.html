@@ -4,18 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diritto comune – Esercitazioni</title>
-<meta name="claude:search" content="Simulatore d'esame di Diritto comune: prova scritta da 90 minuti con 15 domande a scelta multipla e 3 domande aperte, esercitazioni per macroargomento e flash card. Mostra le soluzioni domanda per domanda o alla fine, con punteggio indicativo anche per le risposte aperte. Stile minimal, bianco e nero con un accento blu, adatto a telefono e computer.">
+<meta name="claude:search" content="Simulatore d'esame di Diritto comune: prova scritta da 90 minuti con 15 domande a scelta multipla e 3 domande aperte, esercitazioni per macroargomento, flash card e archivio completo delle domande con soluzioni; download in PDF A4 con o senza soluzioni. Mostra le soluzioni domanda per domanda o alla fine, con punteggio indicativo anche per le risposte aperte. Stile minimal, bianco e nero con un accento blu, adatto a telefono e computer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header class="top"><div class="in">
   <div class="brand">Diritto comune</div>
   <nav class="tabs" aria-label="Sezioni">
     <a href="#esame" data-v="esame">Simulazione</a>
-    <a href="#argomenti" data-v="argomenti">Per argomento</a>
+    <a href="#argomenti" data-v="argomenti">Argomenti</a>
     <a href="#flashcard" data-v="flashcard">Flash card</a>
+    <a href="#archivio" data-v="archivio">Archivio</a>
   </nav>
 </div></header>
 
@@ -60,10 +61,25 @@
     <button class="btn small" id="fc-next">Successiva →</button>
   </div>
 </section>
-</main>
 
-<script src="domande-crocette.js?v=2"></script>
-<script src="domande-aperte.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<section class="view" id="v-archivio" hidden>
+  <h1>Archivio domande</h1>
+  <p class="lead">Tutte le domande del programma. Apri la soluzione di una domanda o mostrale tutte, filtra per argomento e tipo, cerca nel testo e scarica l'elenco in PDF.</p>
+  <input type="search" id="arch-q" class="search" placeholder="Cerca nelle domande…" aria-label="Cerca nelle domande">
+  <div class="filters" id="af-topic"></div>
+  <div class="filters" id="af-type"></div>
+  <div class="row">
+    <label class="tog"><input type="checkbox" id="arch-group" checked> Dividi per argomento</label>
+    <label class="tog"><input type="checkbox" id="arch-sol"> Mostra tutte le soluzioni</label>
+  </div>
+  <div class="row arch-tools"><span class="count" id="arch-count"></span><span id="arch-pdf"></span></div>
+  <div id="arch-list"></div>
+</section>
+</main>
+<div id="print" aria-hidden="true"></div>
+
+<script src="domande-crocette.js?v=3"></script>
+<script src="domande-aperte.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

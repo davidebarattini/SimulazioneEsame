@@ -101,3 +101,52 @@ label.tog input{width:20px;height:20px;accent-color:var(--acc)}
 @media(max-width:600px){.bar{gap:8px 10px}.bar .prog{order:5;flex-basis:100%}.q{font-size:19px}}
 .qtitle{line-height:1.15}
 @media(max-width:600px){.brand{flex-basis:100%}.tabs{flex-wrap:nowrap}.tabs a{padding:8px 9px;font-size:14px}}
+
+/* Scarica PDF (prova e archivio) */
+.pdfrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:-4px 0 10px}
+.pdfrow .btn.small{min-height:44px}
+
+/* Archivio */
+.search{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px;margin:0 0 12px}
+#v-archivio .row{margin:6px 0 4px}
+.arch-tools{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:16px!important}
+.arch-tools .pdfrow{margin:0}
+.agroup{font-size:22px;margin:26px 0 12px;display:flex;align-items:baseline;gap:10px}
+.opts.ro .opt{cursor:default}
+.card:has(details.asol[open]) .opt[data-ok=true]{border-color:var(--ok);background:var(--okbg)}
+.card:has(details.asol[open]) .opt[data-ok=true] .l{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+details.asol summary{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-weight:500;cursor:pointer;list-style:none}
+details.asol summary::-webkit-details-marker{display:none}
+details.asol summary::before{content:"Mostra\00a0"}
+details.asol[open] summary::before{content:"Nascondi\00a0"}
+
+details.asol .sol{margin-top:12px}
+
+/* Foglio di stampa A4 (PDF) */
+#print{display:none}
+@media print{
+  @page{size:A4;margin:16mm 15mm 18mm}
+  body.printing{background:#fff;color:#000}
+  body.printing>*:not(#print){display:none!important}
+  body.printing #print{display:block;color:#000;font:10.5pt/1.45 Inter,system-ui,sans-serif}
+  #print .phead{border-bottom:1.5pt solid #000;padding-bottom:6pt;margin-bottom:12pt}
+  #print h1{font:600 19pt/1.15 Spectral,Georgia,serif;margin:0 0 3pt}
+  #print .phead p{margin:2pt 0;color:#333}
+  #print .pname{margin-top:10pt!important;color:#000}
+  #print h2.psec{font:600 14pt Spectral,Georgia,serif;margin:16pt 0 4pt;break-after:avoid;border-bottom:.5pt solid #999;padding-bottom:2pt}
+  #print h3{font:600 9pt Inter,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:#444;margin:12pt 0 6pt;break-after:avoid}
+  #print .pq{break-inside:avoid;margin:0 0 10pt}
+  #print .pt{font:500 11.5pt/1.35 Spectral,Georgia,serif;margin:0 0 4pt}
+  #print .po{list-style:none;margin:0 0 0 14pt;padding:0}
+  #print .po li{display:flex;gap:6pt;margin:0 0 2pt}
+  #print .pl{flex:none;width:12pt;height:12pt;border:.75pt solid #000;border-radius:50%;display:inline-grid;place-items:center;font-size:7.5pt;font-weight:600;margin-top:1.5pt}
+  #print .po li.pc{font-weight:600}
+  #print .po li.pc .pl{background:#000;color:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  #print .ps{margin:4pt 0 0 14pt;font-size:9.5pt;color:#222}
+  #print .pr{color:#666}
+  #print .plines{margin:6pt 0 0 14pt}
+  #print .plines i{display:block;height:20pt;border-bottom:.5pt solid #999}
+}
+.tabs a{white-space:nowrap}
+.agroup .count{margin-left:auto}
+@media(max-width:600px){.tabs{width:100%;justify-content:space-between;gap:2px}.tabs a{padding:8px 7px;font-size:13.5px;min-height:44px}.pdfrow .note{flex-basis:100%}.arch-tools .count{flex-basis:100%}}

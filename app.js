@@ -113,6 +113,56 @@
     setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = old; } }, 3000);
   }
 
+  /* ---------- PDF A4: costruisce il foglio da stampare e apre la stampa ----------
+     Nessuna libreria: il browser salva in PDF dalla finestra di stampa
+     ("Salva come PDF"). sections = [{ h, mcq, open }]; le crocette usano
+     l'ordine delle opzioni mostrato a schermo (q.ord). */
+  const pdfButtons = () => `<div class="pdfrow"><span class="note">Scarica PDF A4</span>
+    <button class="btn ghost small" data-pdf="0">Senza soluzioni</button>
+    <button class="btn ghost small" data-pdf="1">Con soluzioni</button></div>`;
+
+  function printQuestions({ title, info, sections, sol }) {
+    let n = 0;
+    const mcqP = (q) => {
+      const ord = q.ord || [0, 1, 2, 3];
+      return `<div class="pq">
+        <p class="pt"><b>${++n}.</b> ${esc(q.q)}</p>
+        <ol class="po">${ord.map((o, k) =>
+          `<li class="${sol && o === q.a ? "pc" : ""}"><span class="pl">${LETTERS[k]}</span>${esc(q.o[o])}</li>`).join("")}</ol>
+        ${sol ? `<p class="ps"><b>Risposta corretta: ${LETTERS[ord.indexOf(q.a)]}.</b> ${esc(q.e)}
+          <span class="pr">(${esc(TOPICS[q.t].name)}, rif. pag. ${esc(q.p)})</span></p>` : ""}
+      </div>`;
+    };
+    const openP = (q) => `<div class="pq">
+        <p class="pt"><b>${++n}.</b> ${esc(q.q)}</p>
+        ${sol ? `<p class="ps"><b>Risposta modello.</b> ${esc(q.m)}</p>
+                 <p class="ps"><b>Concetti chiave:</b> ${q.k.map((k) => esc(k[0])).join(" · ")}
+                 <span class="pr">(${esc(TOPICS[q.t].name)}, rif. pag. ${esc(q.p)})</span></p>`
+              : `<div class="plines">${"<i></i>".repeat(14)}</div>`}
+      </div>`;
+    const box = $("#print");
+    box.innerHTML = `
+      <header class="phead"><h1>${esc(title)}</h1>
+        <p>${esc(info)}${sol ? " · con soluzioni" : ""}</p>
+        ${sol ? "" : `<p class="pname">Nome e cognome ______________________________ &nbsp; Data ____________</p>`}
+      </header>
+      ${sections.map((s) => `
+        ${s.h ? `<h2 class="psec">${esc(s.h)}</h2>` : ""}
+        ${s.mcq.length ? `<h3>Domande a scelta multipla</h3>${s.mcq.map(mcqP).join("")}` : ""}
+        ${s.open.length ? `<h3>Domande aperte</h3>${s.open.map(openP).join("")}` : ""}`).join("")}`;
+    const oldTitle = document.title;
+    document.title = title + (sol ? " – con soluzioni" : ""); // nome proposto per il file PDF
+    document.body.classList.add("printing");
+    const done = () => {
+      document.body.classList.remove("printing");
+      document.title = oldTitle;
+      box.innerHTML = "";
+      removeEventListener("afterprint", done);
+    };
+    addEventListener("afterprint", done);
+    print();
+  }
+
   /* =========================================================
      PROVA (usata sia per la simulazione sia per gli argomenti)
      ========================================================= */
@@ -141,6 +191,7 @@
         </div>
         <div id="res"></div>
         <h2 class="qtitle">${esc(title)}</h2>
+        ${pdfButtons()}
         <h3 class="sub">Domande a scelta multipla</h3>
         ${S.mcq.map((q) => `
           <article class="card" data-id="${q.id}">
@@ -243,6 +294,16 @@
           show.outerHTML = openSolutionHtml(qo, ta.value);
         }
         update();
+        return;
+      }
+      const pdf = e.target.closest("[data-pdf]");
+      if (pdf) {
+        printQuestions({
+          title, sol: pdf.dataset.pdf === "1",
+          info: `${S.mcq.length} domande a scelta multipla · ${S.open.length} domande aperte` +
+            (minutes ? ` · ${minutes} minuti` : ""),
+          sections: [{ mcq: S.mcq, open: S.open }],
+        });
         return;
       }
       const act = e.target.closest("[data-act]");
@@ -397,9 +458,108 @@
   });
   generateDeck();
 
-  /* ---------- Navigazione tra le sezioni (#esame, #argomenti, #flashcard) ---------- */
+  /* =========================================================
+     4) ARCHIVIO: tutte le domande, con soluzione apribile
+     ========================================================= */
+  // Ordine delle opzioni fisso per ogni domanda (derivato dall'id), così la
+  // risposta giusta non è sempre la A e la pagina resta uguale a ogni visita.
+  const PERMS = [];
+  (function perm(a, rest) {
+    if (!rest.length) return PERMS.push(a);
+    rest.forEach((x, i) => perm([...a, x], rest.filter((_, j) => j !== i)));
+  })([], [0, 1, 2, 3]);
+  const stableOrd = (q) => {
+    let h = 7;
+    for (const c of q.id + q.q) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return PERMS[h % PERMS.length];
+  };
+  MCQ.forEach((q) => (q.ordA = stableOrd(q)));
+
+  const A = { topic: "all", type: "all", text: "" };
+  const aTopic = $("#af-topic"), aType = $("#af-type"), aList = $("#arch-list");
+  const aGroup = $("#arch-group"), aSol = $("#arch-sol"), aSearch = $("#arch-q");
+  aTopic.innerHTML = fTopic.innerHTML;
+  aType.innerHTML = fType.innerHTML;
+  $("#arch-pdf").innerHTML = pdfButtons();
+
+  // Domande che passano i filtri, divise in sezioni (per argomento o tutte insieme)
+  function archiveSections() {
+    const words = norm(A.text.trim()).split(/\s+/).filter(Boolean);
+    const hit = (q) => {
+      if (!words.length) return true;
+      const t = norm([q.q, ...(q.o || []), q.e || "", q.m || ""].join(" "));
+      return words.every((w) => t.includes(w));
+    };
+    const pass = (q) => (A.topic === "all" || q.t == A.topic) && hit(q);
+    const mcq = A.type === "o" ? [] : MCQ.filter(pass).map((q) => ({ ...q, ord: q.ordA }));
+    const open = A.type === "m" ? [] : OPEN.filter(pass);
+    if (!aGroup.checked) return [{ h: "", mcq, open }];
+    return Object.entries(TOPICS)
+      .map(([t, v]) => ({ h: `${v.name} (${v.pages})`, mcq: mcq.filter((q) => q.t == t), open: open.filter((q) => q.t == t) }))
+      .filter((s) => s.mcq.length || s.open.length);
+  }
+
+  function drawArchive() {
+    const secs = archiveSections();
+    const nm = secs.reduce((s, x) => s + x.mcq.length, 0), no = secs.reduce((s, x) => s + x.open.length, 0);
+    $("#arch-count").textContent = `${nm} crocette · ${no} aperte`;
+    const sol = aSol.checked;
+    let n = 0;
+    const meta = (q, kind) => `<div class="meta"><span class="n">${++n}</span><span>${kind} · ${esc(TOPICS[q.t].name)}</span></div>`;
+    const mcqCard = (q) => `
+      <article class="card">
+        ${meta(q, "Crocetta")}
+        <p class="q">${esc(q.q)}</p>
+        <div class="opts ro">${q.ord.map((o, k) =>
+          `<div class="opt" data-ok="${o === q.a}"><span class="l">${LETTERS[k]}</span><span>${esc(q.o[o])}</span></div>`).join("")}</div>
+        <details class="asol" ${sol ? "open" : ""}><summary>soluzione</summary>
+          <div class="sol"><p class="verdict ok">Corretta: ${LETTERS[q.ord.indexOf(q.a)]}</p>
+          <div>${esc(q.e)}</div><div class="ref">rif. pag. ${esc(q.p)}</div></div></details>
+      </article>`;
+    const openCard = (q) => `
+      <article class="card">
+        ${meta(q, "Aperta")}
+        <p class="q">${esc(q.q)}</p>
+        <details class="asol" ${sol ? "open" : ""}><summary>soluzione</summary>
+          <div class="sol"><div class="model"><b>Risposta modello</b><br>${esc(q.m)}</div>
+          <div class="note">Concetti chiave:</div>
+          <div class="chips">${q.k.map((k) => `<span class="chip">${esc(k[0])}</span>`).join("")}</div>
+          <div class="ref">rif. pag. ${esc(q.p)}</div></div></details>
+      </article>`;
+    aList.innerHTML = secs.length ? secs.map((s) => `
+      ${s.h ? `<h2 class="agroup">${esc(s.h)} <span class="count">${s.mcq.length + s.open.length}</span></h2>` : ""}
+      ${s.mcq.map(mcqCard).join("")}${s.open.map(openCard).join("")}`).join("")
+      : `<p class="note">Nessuna domanda corrisponde ai filtri.</p>`;
+  }
+
+  // "Mostra tutte le soluzioni" apre o chiude tutte le soluzioni della lista
+  aSol.onchange = () => $$("details.asol", aList).forEach((d) => (d.open = aSol.checked));
+  aGroup.onchange = drawArchive;
+  aSearch.oninput = () => { A.text = aSearch.value; drawArchive(); };
+  const setArch = (box, btn, key, attr) => {
+    A[key] = btn.dataset[attr];
+    $$("button", box).forEach((x) => x.setAttribute("aria-pressed", x === btn));
+    drawArchive();
+  };
+  aTopic.onclick = (e) => { const b = e.target.closest("button"); if (b) setArch(aTopic, b, "topic", "t"); };
+  aType.onclick = (e) => { const b = e.target.closest("button"); if (b) setArch(aType, b, "type", "y"); };
+  $("#arch-pdf").onclick = (e) => {
+    const b = e.target.closest("[data-pdf]");
+    if (!b) return;
+    const secs = archiveSections();
+    const nm = secs.reduce((s, x) => s + x.mcq.length, 0), no = secs.reduce((s, x) => s + x.open.length, 0);
+    if (!nm && !no) return;
+    const where = A.topic === "all" ? "Tutti gli argomenti" : TOPICS[A.topic].name;
+    printQuestions({
+      title: "Archivio domande · Diritto comune", sol: b.dataset.pdf === "1", sections: secs,
+      info: `${where} · ${nm} crocette · ${no} aperte` + (A.text.trim() ? ` · ricerca: "${A.text.trim()}"` : ""),
+    });
+  };
+  drawArchive();
+
+  /* ---------- Navigazione tra le sezioni (#esame, #argomenti, #flashcard, #archivio) ---------- */
   function route() {
-    const views = ["esame", "argomenti", "flashcard"];
+    const views = ["esame", "argomenti", "flashcard", "archivio"];
     const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : "esame";
     $$(".view").forEach((s) => (s.hidden = s.id !== "v-" + v));
     $$(".tabs a").forEach((a) => a.dataset.v === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
