@@ -46,6 +46,13 @@
   // Ogni crocetta riceve un ordine casuale delle opzioni (ord[k] = indice originale)
   const withShuffledOptions = (q) => ({ ...q, ord: shuffle([0, 1, 2, 3]) });
 
+  /* Rotazione: ogni "Genera" pesca prima le domande proposte meno volte in questa sessione,
+     così l'archivio si ripete solo dopo essere stato girato tutto. A parità, ordine casuale
+     (sort è stabile, quindi conserva il mescolamento). */
+  const served = {};
+  const fresh = (pool) => shuffle(pool).sort((x, y) => (served[x.id] || 0) - (served[y.id] || 0));
+  const markServed = (qs) => qs.forEach((q) => (served[q.id] = (served[q.id] || 0) + 1));
+
   /* ---------- Valutazione delle domande aperte ----------
      Cerca nella risposta i concetti chiave (espressioni regolari) della domanda.
      Copertura del 80% o più = 5/5; risposte troppo brevi hanno un tetto. */
@@ -259,12 +266,13 @@
   // Sceglie n domande aperte, una per argomento finché possibile; "force" garantisce un argomento
   function pickOpen(pool, n, force) {
     const out = [];
-    if (force) { const f = shuffle(pool.filter((q) => q.t === force))[0]; if (f) out.push(f); }
-    for (const q of shuffle(pool)) {
+    if (force) { const f = fresh(pool.filter((q) => q.t === force))[0]; if (f) out.push(f); }
+    const order = fresh(pool);
+    for (const q of order) {
       if (out.length >= n) break;
       if (!out.includes(q) && !out.some((x) => x.t === q.t)) out.push(q);
     }
-    for (const q of shuffle(pool)) { if (out.length >= n) break; if (!out.includes(q)) out.push(q); }
+    for (const q of order) { if (out.length >= n) break; if (!out.includes(q)) out.push(q); }
     return out;
   }
 
@@ -276,11 +284,13 @@
   function generateExam() {
     if (exam) exam.stop();
     const mcq = Object.entries(EXAM_MIX)
-      .flatMap(([t, n]) => shuffle(MCQ.filter((q) => q.t == t)).slice(0, n));
+      .flatMap(([t, n]) => fresh(MCQ.filter((q) => q.t == t)).slice(0, n));
+    const open = pickOpen(OPEN, EXAM_OPEN, 2);
+    markServed([...mcq, ...open]);
     examIntro.hidden = true;
     examRun.hidden = false;
     exam = Quiz(examRun, {
-      mcq, open: pickOpen(OPEN, EXAM_OPEN, 2), minutes: EXAM_MINUTES,
+      mcq, open, minutes: EXAM_MINUTES,
       title: "Simulazione d'esame · Diritto comune", onGenerate: generateExam,
     });
     window.scrollTo(0, 0);
@@ -301,11 +311,13 @@
   function generateTopic(t) {
     if (topicQuiz) topicQuiz.stop();
     currentTopic = t;
+    const mcq = fresh(MCQ.filter((q) => q.t == t)).slice(0, 15);
+    const open = fresh(OPEN.filter((q) => q.t == t)).slice(0, 3);
+    markServed([...mcq, ...open]);
     pick.hidden = true;
     topicRun.hidden = false;
     topicQuiz = Quiz(topicRun, {
-      mcq: shuffle(MCQ.filter((q) => q.t == t)).slice(0, 15),
-      open: shuffle(OPEN.filter((q) => q.t == t)).slice(0, 3),
+      mcq, open,
       minutes: $("#topic-timer").checked ? EXAM_MINUTES : 0,
       title: `${TOPICS[t].name} (${TOPICS[t].pages})`,
       onGenerate: () => generateTopic(currentTopic),
