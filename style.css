@@ -150,3 +150,19 @@ details.asol .sol{margin-top:12px}
 .tabs a{white-space:nowrap}
 .agroup .count{margin-left:auto}
 @media(max-width:600px){.tabs{width:100%;justify-content:space-between;gap:2px}.tabs a{padding:8px 7px;font-size:13.5px;min-height:44px}.pdfrow .note{flex-basis:100%}.arch-tools .count{flex-basis:100%}}
+
+/* Etichette brevi delle schede su telefono */
+.tabs .sm{display:none}
+@media(max-width:600px){.tabs .lg{display:none}.tabs .sm{display:inline}.tabs a{padding:8px 5px;font-size:13.5px}}
+
+/* Cronologia */
+#hist-stats:empty{display:none}
+.res{font-weight:600;font-size:13px}
+.res.ok{color:var(--ok)}
+.res.ko{color:var(--ko)}
+.ans{margin:0 0 8px;padding:8px 12px;border-radius:10px;font-size:15px}
+.ans.ok{background:var(--okbg)}
+.ans.ko{background:var(--kobg)}
+.mine{background:var(--soft);border-radius:10px;padding:12px 14px;margin:0 0 10px;font-size:15px;white-space:pre-wrap}
+#hist-review,#hist-clear{min-height:44px}
+#hist-stats{grid-template-columns:repeat(3,1fr)}#hist-stats div{padding:12px 14px}

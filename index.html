@@ -4,19 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diritto comune – Esercitazioni</title>
-<meta name="claude:search" content="Simulatore d'esame di Diritto comune: prova scritta da 90 minuti con 15 domande a scelta multipla e 3 domande aperte, esercitazioni per macroargomento, flash card e archivio completo delle domande con soluzioni; download in PDF A4 con o senza soluzioni. Mostra le soluzioni domanda per domanda o alla fine, con punteggio indicativo anche per le risposte aperte. Stile minimal, bianco e nero con un accento blu, adatto a telefono e computer.">
+<meta name="claude:search" content="Simulatore d'esame di Diritto comune: prova scritta da 90 minuti con 15 domande a scelta multipla e 3 domande aperte, esercitazioni per macroargomento, flash card e archivio completo delle domande con soluzioni, cronologia delle risposte filtrabile tra corrette e sbagliate; download in PDF A4 con o senza soluzioni. Mostra le soluzioni domanda per domanda o alla fine, con punteggio indicativo anche per le risposte aperte. Stile minimal, bianco e nero con un accento blu, adatto a telefono e computer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header class="top"><div class="in">
   <div class="brand">Diritto comune</div>
   <nav class="tabs" aria-label="Sezioni">
-    <a href="#esame" data-v="esame">Simulazione</a>
+    <a href="#esame" data-v="esame"><span class="lg">Simulazione</span><span class="sm">Esame</span></a>
     <a href="#argomenti" data-v="argomenti">Argomenti</a>
-    <a href="#flashcard" data-v="flashcard">Flash card</a>
+    <a href="#flashcard" data-v="flashcard"><span class="lg">Flash card</span><span class="sm">Flash</span></a>
     <a href="#archivio" data-v="archivio">Archivio</a>
+    <a href="#cronologia" data-v="cronologia">Cronologia</a>
   </nav>
 </div></header>
 
@@ -75,11 +76,26 @@
   <div class="row arch-tools"><span class="count" id="arch-count"></span><span id="arch-pdf"></span></div>
   <div id="arch-list"></div>
 </section>
+
+<section class="view" id="v-cronologia" hidden>
+  <h1>Cronologia</h1>
+  <p class="lead">Le risposte che hai controllato nella simulazione, negli argomenti e nelle flash card, dalla più recente. Restano salvate in questo browser. Per le aperte conta come corretta una stima di almeno 3 su 5.</p>
+  <div class="facts" id="hist-stats"></div>
+  <div class="filters" id="hf-res"></div>
+  <div class="filters" id="hf-type"></div>
+  <div class="filters" id="hf-topic"></div>
+  <div class="row arch-tools">
+    <span class="count" id="hist-count"></span>
+    <button class="btn ghost small" id="hist-review" hidden></button>
+    <button class="btn ghost small" id="hist-clear" hidden>Cancella cronologia</button>
+  </div>
+  <div id="hist-list"></div>
+</section>
 </main>
 <div id="print" aria-hidden="true"></div>
 
-<script src="domande-crocette.js?v=3"></script>
-<script src="domande-aperte.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="domande-crocette.js?v=5"></script>
+<script src="domande-aperte.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

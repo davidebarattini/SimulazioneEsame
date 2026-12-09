@@ -113,6 +113,38 @@
     setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = old; } }, 3000);
   }
 
+  /* ---------- Cronologia: ogni risposta controllata viene salvata nel browser ----------
+     (localStorage; se non è disponibile resta in memoria fino alla chiusura della pagina).
+     La domanda è identificata dal suo testo, così la cronologia sopravvive
+     all'aggiunta di nuove domande. Per le aperte vale come corretta una stima >= 3/5. */
+  const OPEN_PASS = 3;
+  const History = (() => {
+    const KEY = "dirittocomune-cronologia-v1";
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = [];
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { /* memoria piena o bloccata */ } };
+    return {
+      all: () => list,
+      add(q, src, chosen, text) {
+        const e = { k: q.q, at: Date.now(), src };
+        if (q.o) {
+          if (chosen == null) return;
+          Object.assign(e, { y: "m", ct: q.o[chosen], ok: chosen === q.a });
+        } else {
+          const t = (text || "").trim();
+          if (!t) return;
+          const pts = gradeOpen(q, t).pts;
+          Object.assign(e, { y: "o", tx: t.slice(0, 5000), pts, ok: pts >= OPEN_PASS });
+        }
+        list.push(e);
+        if (list.length > 3000) list = list.slice(-3000);
+        save();
+      },
+      clear() { list = []; save(); },
+    };
+  })();
+
   /* ---------- PDF A4: costruisce il foglio da stampare e apre la stampa ----------
      Nessuna libreria: il browser salva in PDF dalla finestra di stampa
      ("Salva come PDF"). sections = [{ h, mcq, open }]; le crocette usano
@@ -166,7 +198,7 @@
   /* =========================================================
      PROVA (usata sia per la simulazione sia per gli argomenti)
      ========================================================= */
-  function Quiz(root, { mcq, open, minutes, title, onGenerate, onExit }) {
+  function Quiz(root, { mcq, open, minutes, title, source, onGenerate, onExit }) {
     const S = {
       mcq: mcq.map(withShuffledOptions), open,
       answers: {}, texts: {}, revealed: {}, done: false,
@@ -174,6 +206,12 @@
     };
     const total = S.mcq.length + S.open.length;
     let timer = null;
+    const logged = new Set();   // ogni domanda entra in cronologia una sola volta per prova
+    const log = (q) => {
+      if (logged.has(q.id)) return;
+      logged.add(q.id);
+      History.add(q, source, S.answers[q.id], S.texts[q.id]);
+    };
 
     const answeredCount = () =>
       S.mcq.filter((q) => S.answers[q.id] != null).length +
@@ -235,7 +273,7 @@
     function finish() {
       S.open.forEach((q) => { const ta = $("#ta-" + q.id, root); if (ta) S.texts[q.id] = ta.value; });
       S.done = true;
-      [...S.mcq, ...S.open].forEach((q) => (S.revealed[q.id] = true));
+      [...S.mcq, ...S.open].forEach((q) => { S.revealed[q.id] = true; log(q); });
       clearInterval(timer);
       render();
       $("#res", root).scrollIntoView({ behavior: "smooth", block: "start" });
@@ -287,11 +325,13 @@
         if (qm) {
           $(".opts", card).innerHTML = optionsHtml(qm, S.answers[id], true);
           show.outerHTML = mcqSolutionHtml(qm, S.answers[id]);
+          log(qm);
         } else {
           const qo = S.open.find((x) => x.id === id), ta = $("textarea", card);
           S.texts[id] = ta.value;
           ta.readOnly = true;
           show.outerHTML = openSolutionHtml(qo, ta.value);
+          log(qo);
         }
         update();
         return;
@@ -352,7 +392,7 @@
     examRun.hidden = false;
     exam = Quiz(examRun, {
       mcq, open, minutes: EXAM_MINUTES,
-      title: "Simulazione d'esame · Diritto comune", onGenerate: generateExam,
+      title: "Simulazione d'esame · Diritto comune", source: "Simulazione", onGenerate: generateExam,
     });
     window.scrollTo(0, 0);
   }
@@ -381,6 +421,7 @@
       mcq, open,
       minutes: $("#topic-timer").checked ? EXAM_MINUTES : 0,
       title: `${TOPICS[t].name} (${TOPICS[t].pages})`,
+      source: "Per argomento",
       onGenerate: () => generateTopic(currentTopic),
       onExit: () => { topicRun.hidden = true; pick.hidden = false; topicRun.innerHTML = ""; },
     });
@@ -391,7 +432,7 @@
   /* =========================================================
      3) FLASH CARD
      ========================================================= */
-  const F = { topic: "all", type: "all", deck: [], i: 0, ok: 0, checked: 0, state: {} };
+  const F = { topic: "all", type: "all", deck: [], i: 0, ok: 0, checked: 0, state: {}, label: "" };
   const fTopic = $("#ff-topic"), fType = $("#ff-type"), fc = $("#fc");
   fTopic.innerHTML = `<button data-t="all" aria-pressed="true">Tutti</button>` +
     Object.entries(TOPICS).map(([t, v]) => `<button data-t="${t}" aria-pressed="false">${esc(v.name)}</button>`).join("");
@@ -401,14 +442,15 @@
   function generateDeck() {
     const m = F.type === "o" ? [] : MCQ.filter((q) => F.topic === "all" || q.t == F.topic).map(withShuffledOptions);
     const o = F.type === "m" ? [] : OPEN.filter((q) => F.topic === "all" || q.t == F.topic);
-    Object.assign(F, { deck: shuffle([...m, ...o]), i: 0, ok: 0, checked: 0, state: {} });
+    Object.assign(F, { deck: shuffle([...m, ...o]), i: 0, ok: 0, checked: 0, state: {}, label: "" });
     drawCard();
   }
 
   function drawCard() {
     const q = F.deck[F.i];
     $("#fc-count").textContent = F.deck.length ? `${F.i + 1} / ${F.deck.length}` : "0 / 0";
-    $("#tally").textContent = F.checked ? `Crocette controllate: ${F.checked} · corrette: ${F.ok}` : "";
+    $("#tally").textContent = [F.label, F.checked ? `Crocette controllate: ${F.checked} · corrette: ${F.ok}` : ""]
+      .filter(Boolean).join(" · ");
     if (!q) { fc.innerHTML = `<div class="fc"><p>Nessuna domanda per questo filtro.</p></div>`; return; }
     const st = F.state[q.id] || {}, isMcq = !!q.o;
     fc.innerHTML = `
@@ -434,6 +476,7 @@
       if (q.o) { if (st.a == null) return; F.checked++; if (st.a === q.a) F.ok++; }
       else st.txt = $("#fc-ta").value;
       st.rev = true;
+      History.add(q, "Flash card", st.a, st.txt);
       drawCard();
     }
   };
@@ -557,11 +600,105 @@
   };
   drawArchive();
 
-  /* ---------- Navigazione tra le sezioni (#esame, #argomenti, #flashcard, #archivio) ---------- */
+  /* =========================================================
+     5) CRONOLOGIA: risposte date, filtrabili per esito, tipo e argomento
+     ========================================================= */
+  const byText = new Map([...MCQ, ...OPEN].map((q) => [q.q, q]));
+  const H = { res: "all", type: "all", topic: "all", limit: 50 };
+  const hRes = $("#hf-res"), hType = $("#hf-type"), hTopic = $("#hf-topic"), hList = $("#hist-list");
+  hRes.innerHTML = [["all", "Tutte"], ["ok", "Corrette"], ["ko", "Sbagliate"]]
+    .map(([k, l], i) => `<button data-r="${k}" aria-pressed="${i === 0}">${l}</button>`).join("");
+  hType.innerHTML = fType.innerHTML;
+  hTopic.innerHTML = fTopic.innerHTML;
+  const when = (t) => new Date(t).toLocaleString("it-IT",
+    { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+  // Voci della cronologia ancora collegate a una domanda dell'archivio, dalla più recente
+  const historyItems = () => History.all()
+    .map((e) => ({ e, q: byText.get(e.k) })).filter((x) => x.q).reverse();
+
+  // Ultimo esito di ogni domanda: sbagliata se l'ultimo tentativo è sbagliato
+  const lastWrong = () => {
+    const seen = new Set(), out = [];
+    for (const { e, q } of historyItems()) {
+      if (seen.has(q.q)) continue;
+      seen.add(q.q);
+      if (!e.ok) out.push(q);
+    }
+    return out;
+  };
+
+  function drawHistory() {
+    const all = historyItems();
+    const nOk = all.filter((x) => x.e.ok).length;
+    $("#hist-stats").innerHTML = all.length
+      ? `<div><b>${all.length}</b><span>risposte</span></div>
+         <div><b>${nOk}</b><span>corrette (${Math.round((nOk / all.length) * 100)}%)</span></div>
+         <div><b>${all.length - nOk}</b><span>sbagliate</span></div>`
+      : "";
+    const items = all.filter(({ e, q }) =>
+      (H.res === "all" || (H.res === "ok") === e.ok) &&
+      (H.type === "all" || e.y === H.type) &&
+      (H.topic === "all" || q.t == H.topic));
+    $("#hist-count").textContent = all.length ? `${items.length} risultati` : "";
+    const wrong = lastWrong().length;
+    $("#hist-review").hidden = !wrong;
+    $("#hist-review").textContent = `Ripassa in flash card le ${wrong} sbagliate`;
+    $("#hist-clear").hidden = !all.length;
+    if (!all.length) {
+      hList.innerHTML = `<p class="note">Nessuna risposta ancora. Le risposte compaiono qui quando premi Mostra soluzione, Consegna o Controlla, nella simulazione, negli argomenti e nelle flash card.</p>`;
+      return;
+    }
+    hList.innerHTML = items.slice(0, H.limit).map(({ e, q }) => {
+      const head = `<div class="meta"><span class="res ${e.ok ? "ok" : "ko"}">${e.ok ? "✓ Corretta" : "✗ Sbagliata"}</span>
+        <span>${e.y === "m" ? "Crocetta" : "Aperta"} · ${esc(TOPICS[q.t].name)} · ${esc(e.src || "")} · ${when(e.at)}</span></div>
+        <p class="q">${esc(q.q)}</p>`;
+      if (e.y === "m") return `<article class="card">${head}
+        <p class="ans ${e.ok ? "ok" : "ko"}"><b>La tua risposta:</b> ${esc(e.ct)}</p>
+        ${e.ok ? "" : `<p class="ans ok"><b>Risposta corretta:</b> ${esc(q.o[q.a])}</p>`}
+        <details class="asol"><summary>spiegazione</summary><div class="sol">
+          <div>${esc(q.e)}</div><div class="ref">rif. pag. ${esc(q.p)}</div></div></details></article>`;
+      return `<article class="card">${head}
+        <p class="ans ${e.ok ? "ok" : "ko"}"><b>Punteggio indicativo:</b> ${fmt(e.pts)} / ${OPEN_MAX}</p>
+        <div class="mine"><b>La tua risposta</b><br>${esc(e.tx)}</div>
+        <details class="asol"><summary>soluzione</summary><div class="sol">
+          <div class="model"><b>Risposta modello</b><br>${esc(q.m)}</div>
+          <div class="chips">${q.k.map((k) => `<span class="chip">${esc(k[0])}</span>`).join("")}</div>
+          <div class="ref">rif. pag. ${esc(q.p)}</div></div></details></article>`;
+    }).join("") +
+      (items.length > H.limit ? `<div class="row"><button class="btn ghost" id="hist-more">Mostra altre ${Math.min(50, items.length - H.limit)}</button></div>` : "") ||
+      `<p class="note">Nessuna risposta per questo filtro.</p>`;
+  }
+
+  const setHist = (box, btn, key, attr) => {
+    H[key] = btn.dataset[attr];
+    H.limit = 50;
+    $$("button", box).forEach((x) => x.setAttribute("aria-pressed", x === btn));
+    drawHistory();
+  };
+  hRes.onclick = (e) => { const b = e.target.closest("button"); if (b) setHist(hRes, b, "res", "r"); };
+  hType.onclick = (e) => { const b = e.target.closest("button"); if (b) setHist(hType, b, "type", "y"); };
+  hTopic.onclick = (e) => { const b = e.target.closest("button"); if (b) setHist(hTopic, b, "topic", "t"); };
+  hList.onclick = (e) => { if (e.target.id === "hist-more") { H.limit += 50; drawHistory(); } };
+  $("#hist-clear").onclick = (e) => confirmButton(e.currentTarget, "Sicuro? Tocca di nuovo",
+    () => { History.clear(); drawHistory(); }, () => true);
+  $("#hist-review").onclick = () => {
+    const qs = lastWrong();
+    if (!qs.length) return;
+    Object.assign(F, {
+      deck: shuffle(qs.map((q) => (q.o ? withShuffledOptions(q) : q))),
+      i: 0, ok: 0, checked: 0, state: {}, label: "Mazzo: domande sbagliate",
+    });
+    drawCard();
+    location.hash = "flashcard";
+  };
+
+  /* ---------- Navigazione tra le sezioni (#esame, #argomenti, #flashcard, #archivio, #cronologia) ---------- */
   function route() {
-    const views = ["esame", "argomenti", "flashcard", "archivio"];
+    const views = ["esame", "argomenti", "flashcard", "archivio", "cronologia"];
     const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : "esame";
     $$(".view").forEach((s) => (s.hidden = s.id !== "v-" + v));
+    if (v === "cronologia") drawHistory();
     $$(".tabs a").forEach((a) => a.dataset.v === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   }
   addEventListener("hashchange", route);
