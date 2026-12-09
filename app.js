@@ -1,0 +1,397 @@
+/* =========================================================
+   Diritto comune – Esercitazioni
+   Logica dell'app: simulazione d'esame, prove per argomento, flash card.
+   Richiede domande-crocette.js (MCQ) e domande-aperte.js (OPEN), caricati prima.
+   Nessuna libreria esterna: JavaScript puro.
+   ========================================================= */
+(() => {
+  "use strict";
+
+  /* ---------- Configurazione ---------- */
+  const TOPICS = {
+    1: { name: "Diritto comune e giurisdizione", pages: "pp. 1-5" },
+    2: { name: "Processo civile romano-canonico", pages: "pp. 5-24" },
+    3: { name: "Processo penale romano-canonico", pages: "pp. 24-28" },
+    4: { name: "Sant'Uffizio e processi di stregoneria", pages: "pp. 29-38" },
+    5: { name: "Giustizia penale veneziana", pages: "pp. 38-41" },
+    6: { name: "Procedura fallimentare: Italia e Catalogna", pages: "pp. 41-44" },
+  };
+  // Crocette per argomento nella simulazione d'esame (totale 15, in proporzione alle pagine)
+  const EXAM_MIX = { 1: 2, 2: 6, 3: 2, 4: 3, 5: 1, 6: 1 };
+  const EXAM_OPEN = 3;
+  const EXAM_MINUTES = 90;
+  const OPEN_MAX = 5;   // punti massimi per domanda aperta
+  const LETTERS = "ABCD";
+
+  /* ---------- Utilità ---------- */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // minuscolo e senza accenti, per confrontare le risposte aperte
+  const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const shuffle = (arr) => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const fmt = (n) => String(n).replace(".", ",");
+
+  MCQ.forEach((q, i) => (q.id = "m" + i));
+  OPEN.forEach((q, i) => (q.id = "o" + i));
+
+  // Ogni crocetta riceve un ordine casuale delle opzioni (ord[k] = indice originale)
+  const withShuffledOptions = (q) => ({ ...q, ord: shuffle([0, 1, 2, 3]) });
+
+  /* ---------- Valutazione delle domande aperte ----------
+     Cerca nella risposta i concetti chiave (espressioni regolari) della domanda.
+     Copertura del 80% o più = 5/5; risposte troppo brevi hanno un tetto. */
+  function gradeOpen(q, text) {
+    const t = norm(text || "");
+    const words = t.split(/\s+/).filter(Boolean).length;
+    const hits = q.k.map(([label, re]) => ({
+      label,
+      ok: words > 0 && new RegExp(norm(re)).test(t),
+    }));
+    const coverage = hits.filter((h) => h.ok).length / hits.length;
+    let pts = Math.round(Math.min(1, coverage * 1.25) * OPEN_MAX * 2) / 2;
+    if (words < 25) pts = Math.min(pts, 1.5);
+    if (words < 8) pts = Math.min(pts, 0.5);
+    return { pts, hits, words };
+  }
+
+  /* ---------- Pezzi di interfaccia condivisi ---------- */
+  function optionsHtml(q, chosen, revealed) {
+    return q.ord.map((orig, k) => {
+      let cls = "";
+      if (revealed) cls = orig === q.a ? "ok" : orig === chosen ? "ko" : "";
+      return `<button class="opt ${cls}" data-o="${orig}" aria-pressed="${orig === chosen}" ${revealed ? "disabled" : ""}>
+        <span class="l">${LETTERS[k]}</span><span>${esc(q.o[orig])}</span></button>`;
+    }).join("");
+  }
+
+  function mcqSolutionHtml(q, chosen) {
+    const ok = chosen === q.a;
+    const verdict = chosen == null ? "Non hai risposto." : ok ? "Risposta corretta." : "Risposta errata.";
+    return `<div class="sol">
+      <p class="verdict ${chosen == null ? "" : ok ? "ok" : "ko"}">${verdict} Corretta: ${LETTERS[q.ord.indexOf(q.a)]}</p>
+      <div>${esc(q.e)}</div>
+      <div class="ref">${esc(TOPICS[q.t].name)} · rif. pag. ${q.p}</div>
+    </div>`;
+  }
+
+  function openSolutionHtml(q, text) {
+    const g = gradeOpen(q, text);
+    const found = g.hits.filter((h) => h.ok).length;
+    return `<div class="sol">
+      <p class="verdict">Punteggio indicativo: ${fmt(g.pts)} / ${OPEN_MAX}</p>
+      <div class="meter"><i style="width:${(g.pts / OPEN_MAX) * 100}%"></i></div>
+      <div class="note">Concetti chiave trovati nella tua risposta (${found} su ${g.hits.length}):</div>
+      <div class="chips">${g.hits.map((h) =>
+        `<span class="chip ${h.ok ? "y" : "n"}">${h.ok ? "✓ " : ""}${esc(h.label)}</span>`).join("")}</div>
+      <div class="model"><b>Risposta modello</b><br>${esc(q.m)}</div>
+      <div class="ref">${esc(TOPICS[q.t].name)} · rif. pag. ${q.p} · Valutazione automatica per parole chiave: confrontala con la risposta modello.</div>
+    </div>`;
+  }
+
+  /* Pulsante a doppio clic: il primo chiede conferma, il secondo esegue */
+  function confirmButton(btn, label, action, needsConfirm) {
+    if (!needsConfirm() || btn.dataset.armed) { action(); return; }
+    btn.dataset.armed = "1";
+    const old = btn.textContent;
+    btn.textContent = label;
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = old; } }, 3000);
+  }
+
+  /* =========================================================
+     PROVA (usata sia per la simulazione sia per gli argomenti)
+     ========================================================= */
+  function Quiz(root, { mcq, open, minutes, title, onGenerate, onExit }) {
+    const S = {
+      mcq: mcq.map(withShuffledOptions), open,
+      answers: {}, texts: {}, revealed: {}, done: false,
+      end: minutes ? Date.now() + minutes * 60000 : 0,
+    };
+    const total = S.mcq.length + S.open.length;
+    let timer = null;
+
+    const answeredCount = () =>
+      S.mcq.filter((q) => S.answers[q.id] != null).length +
+      S.open.filter((q) => (S.texts[q.id] || "").trim()).length;
+
+    function render() {
+      let n = 0;
+      root.innerHTML = `
+        <div class="bar">
+          ${minutes ? `<span class="timer" id="tm"></span>` : ""}
+          <div class="prog"><i id="pg"></i></div>
+          <span class="note nowrap" id="ac"></span>
+          <button class="btn ghost small" data-act="generate">Genera</button>
+          <button class="btn small" data-act="finish" ${S.done ? "disabled" : ""}>Consegna</button>
+        </div>
+        <div id="res"></div>
+        <h2 class="qtitle">${esc(title)}</h2>
+        <h3 class="sub">Domande a scelta multipla</h3>
+        ${S.mcq.map((q) => `
+          <article class="card" data-id="${q.id}">
+            <div class="meta"><span class="n">${++n}</span><span>${esc(TOPICS[q.t].name)}</span></div>
+            <p class="q">${esc(q.q)}</p>
+            <div class="opts">${optionsHtml(q, S.answers[q.id], S.revealed[q.id])}</div>
+            ${S.revealed[q.id] ? mcqSolutionHtml(q, S.answers[q.id])
+              : `<button class="btn ghost small" data-show="${q.id}">Mostra soluzione</button>`}
+          </article>`).join("")}
+        <h3 class="sub">Domande aperte</h3>
+        ${S.open.map((q) => `
+          <article class="card" data-id="${q.id}">
+            <div class="meta"><span class="n">${++n}</span><span>${esc(TOPICS[q.t].name)}</span></div>
+            <p class="q">${esc(q.q)}</p>
+            <textarea id="ta-${q.id}" placeholder="Scrivi la tua risposta…" ${S.revealed[q.id] ? "readonly" : ""}>${esc(S.texts[q.id] || "")}</textarea>
+            ${S.revealed[q.id] ? openSolutionHtml(q, S.texts[q.id])
+              : `<button class="btn ghost small" data-show="${q.id}">Valuta e mostra soluzione</button>`}
+          </article>`).join("")}
+        <div class="end row">
+          <button class="btn" data-act="finish" ${S.done ? "disabled" : ""}>Guarda punteggio e mostra soluzioni</button>
+          <button class="btn ghost" data-act="generate">Genera nuova prova</button>
+          ${onExit ? `<button class="btn ghost" data-act="exit">Cambia argomento</button>` : ""}
+        </div>`;
+      if (S.done) renderResult();
+      update();
+    }
+
+    function update() {
+      const a = answeredCount();
+      $("#pg", root).style.width = (a / total) * 100 + "%";
+      $("#ac", root).textContent = `${a}/${total} risposte`;
+      const tm = $("#tm", root);
+      if (!tm) return;
+      const left = Math.max(0, S.end - Date.now());
+      const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+      tm.textContent = S.done ? "Consegnata" : `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      tm.classList.toggle("low", !S.done && left < 10 * 60000);
+      if (!S.done && left <= 0) finish();
+    }
+
+    function finish() {
+      S.open.forEach((q) => { const ta = $("#ta-" + q.id, root); if (ta) S.texts[q.id] = ta.value; });
+      S.done = true;
+      [...S.mcq, ...S.open].forEach((q) => (S.revealed[q.id] = true));
+      clearInterval(timer);
+      render();
+      $("#res", root).scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function renderResult() {
+      const mcqOk = S.mcq.filter((q) => S.answers[q.id] === q.a).length;
+      const openPts = S.open.reduce((s, q) => s + gradeOpen(q, S.texts[q.id]).pts, 0);
+      const maxOpen = S.open.length * OPEN_MAX;
+      const max = S.mcq.length + maxOpen;
+      const byTopic = {};
+      S.mcq.forEach((q) => {
+        byTopic[q.t] = byTopic[q.t] || [0, 0];
+        byTopic[q.t][1]++;
+        if (S.answers[q.id] === q.a) byTopic[q.t][0]++;
+      });
+      const weak = Object.entries(byTopic).filter(([, [ok, n]]) => ok < n);
+      $("#res", root).innerHTML = `
+        <div class="result">
+          <div class="note">Punteggio indicativo</div>
+          <div class="big">${fmt(mcqOk + openPts)} / ${max}</div>
+          <div class="split">
+            <div><b>${mcqOk}/${S.mcq.length}</b><div class="note">crocette corrette</div></div>
+            <div><b>${fmt(openPts)}/${maxOpen}</b><div class="note">domande aperte (stima)</div></div>
+          </div>
+          ${weak.length
+            ? `<div class="note">Crocette sbagliate o vuote per argomento, da ripassare:</div>
+               ${weak.map(([t, [ok, n]]) => `<div class="topicrow"><span>${esc(TOPICS[t].name)} (${TOPICS[t].pages})</span><span>${ok}/${n}</span></div>`).join("")}`
+            : `<div class="note">Tutte le crocette corrette.</div>`}
+          <p class="note">Il voto delle aperte è una stima automatica: rileggi la risposta modello sotto ogni domanda.</p>
+        </div>`;
+    }
+
+    root.onclick = (e) => {
+      const opt = e.target.closest(".opt");
+      if (opt && !opt.disabled) {
+        const id = opt.closest(".card").dataset.id;
+        const q = S.mcq.find((x) => x.id === id);
+        S.answers[id] = +opt.dataset.o;
+        opt.parentNode.innerHTML = optionsHtml(q, S.answers[id], false);
+        update();
+        return;
+      }
+      const show = e.target.closest("[data-show]");
+      if (show) {
+        const id = show.dataset.show, card = show.closest(".card");
+        S.revealed[id] = true;
+        const qm = S.mcq.find((x) => x.id === id);
+        if (qm) {
+          $(".opts", card).innerHTML = optionsHtml(qm, S.answers[id], true);
+          show.outerHTML = mcqSolutionHtml(qm, S.answers[id]);
+        } else {
+          const qo = S.open.find((x) => x.id === id), ta = $("textarea", card);
+          S.texts[id] = ta.value;
+          ta.readOnly = true;
+          show.outerHTML = openSolutionHtml(qo, ta.value);
+        }
+        update();
+        return;
+      }
+      const act = e.target.closest("[data-act]");
+      if (!act) return;
+      if (act.dataset.act === "finish") finish();
+      if (act.dataset.act === "generate") {
+        confirmButton(act, "Sicuro? Tocca di nuovo", () => { clearInterval(timer); onGenerate(); },
+          () => !S.done && answeredCount() > 0);
+      }
+      if (act.dataset.act === "exit") { clearInterval(timer); onExit(); }
+    };
+    root.oninput = (e) => {
+      if (e.target.tagName === "TEXTAREA") { S.texts[e.target.id.slice(3)] = e.target.value; update(); }
+    };
+
+    render();
+    if (minutes) timer = setInterval(update, 1000);
+    return { stop: () => clearInterval(timer) };
+  }
+
+  // Sceglie n domande aperte, una per argomento finché possibile; "force" garantisce un argomento
+  function pickOpen(pool, n, force) {
+    const out = [];
+    if (force) { const f = shuffle(pool.filter((q) => q.t === force))[0]; if (f) out.push(f); }
+    for (const q of shuffle(pool)) {
+      if (out.length >= n) break;
+      if (!out.includes(q) && !out.some((x) => x.t === q.t)) out.push(q);
+    }
+    for (const q of shuffle(pool)) { if (out.length >= n) break; if (!out.includes(q)) out.push(q); }
+    return out;
+  }
+
+  /* =========================================================
+     1) SIMULAZIONE D'ESAME
+     ========================================================= */
+  const examRun = $("#exam-run"), examIntro = $("#exam-intro");
+  let exam = null;
+  function generateExam() {
+    if (exam) exam.stop();
+    const mcq = Object.entries(EXAM_MIX)
+      .flatMap(([t, n]) => shuffle(MCQ.filter((q) => q.t == t)).slice(0, n));
+    examIntro.hidden = true;
+    examRun.hidden = false;
+    exam = Quiz(examRun, {
+      mcq, open: pickOpen(OPEN, EXAM_OPEN, 2), minutes: EXAM_MINUTES,
+      title: "Simulazione d'esame · Diritto comune", onGenerate: generateExam,
+    });
+    window.scrollTo(0, 0);
+  }
+  $("#exam-start").onclick = generateExam;
+
+  /* =========================================================
+     2) PER MACROARGOMENTO
+     ========================================================= */
+  const grid = $("#tgrid"), pick = $("#topic-pick"), topicRun = $("#topic-run");
+  grid.innerHTML = Object.entries(TOPICS).map(([t, v]) => `
+    <button class="tcard" data-t="${t}">
+      <span class="pp">${v.pages}</span>
+      <h3>${esc(v.name)}</h3>
+      <span class="c">${MCQ.filter((q) => q.t == t).length} crocette · ${OPEN.filter((q) => q.t == t).length} aperte in archivio</span>
+    </button>`).join("");
+  let topicQuiz = null, currentTopic = null;
+  function generateTopic(t) {
+    if (topicQuiz) topicQuiz.stop();
+    currentTopic = t;
+    pick.hidden = true;
+    topicRun.hidden = false;
+    topicQuiz = Quiz(topicRun, {
+      mcq: shuffle(MCQ.filter((q) => q.t == t)).slice(0, 15),
+      open: shuffle(OPEN.filter((q) => q.t == t)).slice(0, 3),
+      minutes: $("#topic-timer").checked ? EXAM_MINUTES : 0,
+      title: `${TOPICS[t].name} (${TOPICS[t].pages})`,
+      onGenerate: () => generateTopic(currentTopic),
+      onExit: () => { topicRun.hidden = true; pick.hidden = false; topicRun.innerHTML = ""; },
+    });
+    window.scrollTo(0, 0);
+  }
+  grid.onclick = (e) => { const b = e.target.closest(".tcard"); if (b) generateTopic(b.dataset.t); };
+
+  /* =========================================================
+     3) FLASH CARD
+     ========================================================= */
+  const F = { topic: "all", type: "all", deck: [], i: 0, ok: 0, checked: 0, state: {} };
+  const fTopic = $("#ff-topic"), fType = $("#ff-type"), fc = $("#fc");
+  fTopic.innerHTML = `<button data-t="all" aria-pressed="true">Tutti</button>` +
+    Object.entries(TOPICS).map(([t, v]) => `<button data-t="${t}" aria-pressed="false">${esc(v.name)}</button>`).join("");
+  fType.innerHTML = [["all", "Tutte"], ["m", "Crocette"], ["o", "Aperte"]]
+    .map(([k, l], i) => `<button data-y="${k}" aria-pressed="${i === 0}">${l}</button>`).join("");
+
+  function generateDeck() {
+    const m = F.type === "o" ? [] : MCQ.filter((q) => F.topic === "all" || q.t == F.topic).map(withShuffledOptions);
+    const o = F.type === "m" ? [] : OPEN.filter((q) => F.topic === "all" || q.t == F.topic);
+    Object.assign(F, { deck: shuffle([...m, ...o]), i: 0, ok: 0, checked: 0, state: {} });
+    drawCard();
+  }
+
+  function drawCard() {
+    const q = F.deck[F.i];
+    $("#fc-count").textContent = F.deck.length ? `${F.i + 1} / ${F.deck.length}` : "0 / 0";
+    $("#tally").textContent = F.checked ? `Crocette controllate: ${F.checked} · corrette: ${F.ok}` : "";
+    if (!q) { fc.innerHTML = `<div class="fc"><p>Nessuna domanda per questo filtro.</p></div>`; return; }
+    const st = F.state[q.id] || {}, isMcq = !!q.o;
+    fc.innerHTML = `
+      <div class="fc">
+        <div class="meta"><span class="n">${isMcq ? "Scelta multipla" : "Domanda aperta"}</span><span>${esc(TOPICS[q.t].name)}</span></div>
+        <p class="q">${esc(q.q)}</p>
+        <div class="grow">
+          ${isMcq ? `<div class="opts">${optionsHtml(q, st.a, st.rev)}</div>`
+                  : `<textarea id="fc-ta" placeholder="Scrivi la risposta…" ${st.rev ? "readonly" : ""}>${esc(st.txt || "")}</textarea>`}
+          ${st.rev ? (isMcq ? mcqSolutionHtml(q, st.a) : openSolutionHtml(q, st.txt))
+                   : `<button class="btn" id="fc-check" ${isMcq && st.a == null ? "disabled" : ""}>Controlla</button>`}
+        </div>
+      </div>`;
+  }
+
+  fc.onclick = (e) => {
+    const q = F.deck[F.i];
+    if (!q) return;
+    const st = (F.state[q.id] = F.state[q.id] || {});
+    const opt = e.target.closest(".opt");
+    if (opt && !opt.disabled) { st.a = +opt.dataset.o; drawCard(); return; }
+    if (e.target.id === "fc-check") {
+      if (q.o) { if (st.a == null) return; F.checked++; if (st.a === q.a) F.ok++; }
+      else st.txt = $("#fc-ta").value;
+      st.rev = true;
+      drawCard();
+    }
+  };
+  fc.oninput = (e) => {
+    if (e.target.id === "fc-ta") { const q = F.deck[F.i]; (F.state[q.id] = F.state[q.id] || {}).txt = e.target.value; }
+  };
+  const move = (d) => { if (F.deck.length) { F.i = (F.i + d + F.deck.length) % F.deck.length; drawCard(); } };
+  $("#fc-prev").onclick = () => move(-1);
+  $("#fc-next").onclick = () => move(1);
+  $("#fc-generate").onclick = generateDeck;
+  const setFilter = (box, btn, key, attr) => {
+    F[key] = btn.dataset[attr];
+    $$("button", box).forEach((x) => x.setAttribute("aria-pressed", x === btn));
+    generateDeck();
+  };
+  fTopic.onclick = (e) => { const b = e.target.closest("button"); if (b) setFilter(fTopic, b, "topic", "t"); };
+  fType.onclick = (e) => { const b = e.target.closest("button"); if (b) setFilter(fType, b, "type", "y"); };
+  document.addEventListener("keydown", (e) => {
+    if ($("#v-flashcard").hidden || e.target.tagName === "TEXTAREA") return;
+    if (e.key === "ArrowRight") move(1);
+    if (e.key === "ArrowLeft") move(-1);
+  });
+  generateDeck();
+
+  /* ---------- Navigazione tra le sezioni (#esame, #argomenti, #flashcard) ---------- */
+  function route() {
+    const views = ["esame", "argomenti", "flashcard"];
+    const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : "esame";
+    $$(".view").forEach((s) => (s.hidden = s.id !== "v-" + v));
+    $$(".tabs a").forEach((a) => a.dataset.v === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  }
+  addEventListener("hashchange", route);
+  route();
+})();

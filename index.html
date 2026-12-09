@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diritto comune – Esercitazioni</title>
+<meta name="claude:search" content="Simulatore d'esame di Diritto comune: prova scritta da 90 minuti con 15 domande a scelta multipla e 3 domande aperte, esercitazioni per macroargomento e flash card. Mostra le soluzioni domanda per domanda o alla fine, con punteggio indicativo anche per le risposte aperte. Stile minimal, bianco e nero con un accento blu, adatto a telefono e computer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="in">
+  <div class="brand">Diritto comune</div>
+  <nav class="tabs" aria-label="Sezioni">
+    <a href="#esame" data-v="esame">Simulazione</a>
+    <a href="#argomenti" data-v="argomenti">Per argomento</a>
+    <a href="#flashcard" data-v="flashcard">Flash card</a>
+  </nav>
+</div></header>
+
+<main>
+
+<section class="view" id="v-esame">
+  <div id="exam-intro">
+    <h1>Simulazione d'esame</h1>
+    <p class="lead">Come la prova scritta: domande estratte a caso da tutto il programma, in proporzione alle pagine di ciascun argomento. Puoi vedere la soluzione di una domanda alla volta oppure consegnare e vederle tutte.</p>
+    <div class="facts">
+      <div><b>90</b><span>minuti</span></div>
+      <div><b>15</b><span>domande a scelta multipla</span></div>
+      <div><b>3</b><span>domande aperte</span></div>
+    </div>
+    <div class="row"><button class="btn" id="exam-start">Inizia la simulazione</button>
+    <span class="note">Punteggio indicativo in trentesimi: 1 punto per crocetta, fino a 5 per ogni aperta.</span></div>
+  </div>
+  <div id="exam-run" hidden></div>
+</section>
+
+<section class="view" id="v-argomenti" hidden>
+  <div id="topic-pick">
+    <h1>Per macroargomento</h1>
+    <p class="lead">Stessa struttura della prova (15 crocette e 3 aperte), con domande di un solo argomento. Le pagine si riferiscono al tuo riassunto.</p>
+    <label class="tog"><input type="checkbox" id="topic-timer"> Usa il cronometro da 90 minuti</label>
+    <div class="tgrid" id="tgrid"></div>
+  </div>
+  <div id="topic-run" hidden></div>
+</section>
+
+<section class="view" id="v-flashcard" hidden>
+  <h1>Flash card</h1>
+  <p class="lead">Una domanda alla volta: rispondi, premi Controlla e confronta con la soluzione. Frecce ← → per scorrere, Genera per un nuovo mazzo mescolato.</p>
+  <div class="filters" id="ff-topic"></div>
+  <div class="filters" id="ff-type"></div>
+  <div class="tally" id="tally"></div>
+  <div id="fc"></div>
+  <div class="fnav">
+    <button class="btn ghost small" id="fc-prev">← Precedente</button>
+    <span class="count" id="fc-count"></span>
+    <button class="btn ghost small" id="fc-generate">Genera</button>
+    <button class="btn small" id="fc-next">Successiva →</button>
+  </div>
+</section>
+</main>
+
+<script src="domande-crocette.js"></script>
+<script src="domande-aperte.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
